@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEON GRID // Live Intel Dashboard</title>
+  <meta name="description" content="A hacker-style professional live dashboard powered by public APIs." />
+  <style>
+    :root {
+      --bg: #071018;
+      --panel: rgba(9, 18, 28, 0.88);
+      --panel-2: rgba(12, 24, 36, 0.96);
+      --line: rgba(74, 222, 128, 0.22);
+      --text: #d6fbe7;
+      --muted: #89a7b6;
+      --accent: #42f5b8;
+      --accent2: #5ad7ff;
+      --danger: #ff6b81;
+      --warning: #ffd166;
+      --shadow: 0 18px 48px rgba(0,0,0,.45);
+      --radius: 18px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(66,245,184,.14), transparent 24%),
+        radial-gradient(circle at top right, rgba(90,215,255,.12), transparent 22%),
+        linear-gradient(180deg, #050b11, #071018 35%, #061019 100%);
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+      background-size: 28px 28px;
+      mask-image: linear-gradient(180deg, rgba(0,0,0,.65), transparent 92%);
+    }
+
+    .wrap {
+      width: min(1440px, calc(100% - 28px));
+      margin: 0 auto;
+      padding: 18px 0 28px;
+    }
+
+    .topbar, .panel, .metric, .mini, .console, .feed-item {
+      border: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(8, 18, 28, .92), rgba(8, 18, 28, .82));
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(12px);
+    }
+
+    .topbar {
+      border-radius: calc(var(--radius) + 6px);
+      padding: 18px;
+      display: grid;
+      grid-template-columns: 1.7fr 1.1fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .title {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .kicker {
+      font-family: var(--mono);
+      color: var(--accent2);
+      font-size: 12px;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(28px, 4vw, 54px);
+      line-height: 1.02;
+      letter-spacing: -0.04em;
+    }
+
+    .subtitle {
+      max-width: 76ch;
+      color: var(--muted);
+      line-height: 1.5;
+      font-size: 14px;
+      margin: 0;
+    }
+
+    .status-box {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      align-content: center;
+    }
+
+    .status-card {
+      border-radius: 16px;
+      padding: 14px;
+      background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.02));
+      border: 1px solid rgba(255,255,255,.06);
+    }
+
+    .status-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .18em;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-family: var(--mono);
+    }
+
+    .status-value {
+      font-family: var(--mono);
+      font-size: 18px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      background: var(--accent);
+      box-shadow: 0 0 16px rgba(66,245,184,.9);
+    }
+
+    .dot.warn { background: var(--warning); box-shadow: 0 0 16px rgba(255,209,102,.9); }
+    .dot.bad { background: var(--danger); box-shadow: 0 0 16px rgba(255,107,129,.9); }
+
+    .controls {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 14px;
+    }
+
+    .panel {
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .panel h2, .panel h3 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: .16em;
+      font-family: var(--mono);
+      color: #bfe7d6;
+    }
+
+    .grid-form {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .grid-form .wide { grid-column: span 2; }
+
+    label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      font-family: var(--mono);
+    }
+
+    input, select, button {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.08);
+      background: rgba(255,255,255,.03);
+      color: var(--text);
+      padding: 11px 12px;
+      outline: none;
+      font: inherit;
+    }
+
+    input::placeholder { color: #6e8796; }
+    input:focus, select:focus { border-color: rgba(66,245,184,.55); box-shadow: 0 0 0 3px rgba(66,245,184,.08); }
+
+    .button-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      cursor: pointer;
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+      font-weight: 700;
+    }
+
+    button:hover { transform: translateY(-1px); border-color: rgba(66,245,184,.4); }
+    .primary { background: linear-gradient(135deg, rgba(66,245,184,.18), rgba(90,215,255,.14)); }
+    .ghost { background: rgba(255,255,255,.02); }
+
+    .main {
+      margin-top: 14px;
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 14px;
+    }
+
+    .metric {
+      grid-column: span 3;
+      border-radius: 18px;
+      padding: 16px;
+      min-height: 130px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .metric::after {
+      content: "";
+      position: absolute;
+      inset: auto -30% -45% auto;
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(66,245,184,.16), transparent 65%);
+      filter: blur(4px);
+    }
+
+    .metric .label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .16em;
+      color: var(--muted);
+      font-family: var(--mono);
+      margin-bottom: 12px;
+    }
+
+    .metric .value {
+      font-family: var(--mono);
+      font-size: clamp(24px, 3vw, 36px);
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .metric .sub {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.4;
+      position: relative;
+      z-index: 1;
+    }
+
+    .span-4 { grid-column: span 4; }
+    .span-5 { grid-column: span 5; }
+    .span-6 { grid-column: span 6; }
+    .span-7 { grid-column: span 7; }
+    .span-8 { grid-column: span 8; }
+    .span-12 { grid-column: span 12; }
+
+    .card {
+      border-radius: var(--radius);
+      padding: 16px;
+      min-height: 280px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .card-head .tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .16em;
+      color: var(--muted);
+    }
+
+    .card-head .title2 {
+      font-size: 18px;
+      font-weight: 800;
+      margin-top: 6px;
+    }
+
+    .timestamp {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: var(--mono);
+      text-align: right;
+    }
+
+    .weather-grid, .crypto-grid, .facts-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .mini {
+      border-radius: 16px;
+      padding: 14px;
+      min-height: 110px;
+      background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.015));
+    }
+
+    .mini .mini-label {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .14em;
+      font-family: var(--mono);
+      margin-bottom: 8px;
+    }
+
+    .mini .mini-value {
+      font-size: 24px;
+      font-weight: 800;
+      font-family: var(--mono);
+      line-height: 1.15;
+    }
+
+    .mini .mini-sub {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    .quote {
+      font-size: 19px;
+      line-height: 1.6;
+      font-weight: 600;
+      margin: 0 0 14px;
+    }
+
+    .quote-author {
+      color: var(--muted);
+      font-family: var(--mono);
+      letter-spacing: .06em;
+      font-size: 12px;
+    }
+
+    .activity-pill {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: rgba(66,245,184,.08);
+      border: 1px solid rgba(66,245,184,.16);
+      margin-bottom: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .apod-wrap {
+      display: grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap: 14px;
+      align-items: start;
+    }
+
+    .apod-img {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.08);
+      background: rgba(255,255,255,.03);
+    }
+
+    .apod-title {
+      font-size: 24px;
+      font-weight: 800;
+      margin: 0 0 8px;
+    }
+
+    .apod-explainer {
+      color: var(--muted);
+      line-height: 1.55;
+      font-size: 14px;
+      margin: 0;
+      max-height: 260px;
+      overflow: auto;
+      padding-right: 6px;
+    }
+
+    .country-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .flag {
+      width: 64px;
+      height: 44px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,.08);
+      background: rgba(255,255,255,.03);
+    }
+
+    .country-name {
+      font-size: 24px;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .country-sub {
+      color: var(--muted);
+      margin-top: 2px;
+      font-size: 13px;
+      font-family: var(--mono);
+    }
+
+    .list {
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255,255,255,.03);
+      border: 1px solid rgba(255,255,255,.05);
+      font-size: 13px;
+    }
+
+    .list-item strong { font-family: var(--mono); }
+    .list-item span { color: var(--muted); text-align: right; }
+
+    .feed {
+      display: grid;
+      gap: 10px;
+    }
+
+    .feed-item {
+      border-radius: 14px;
+      padding: 12px 13px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .feed-item .feed-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+      font-family: var(--mono);
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .14em;
+    }
+
+    .feed-item .feed-title {
+      font-weight: 700;
+      font-size: 15px;
+      line-height: 1.35;
+    }
+
+    .feed-item .feed-body {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .dog-img {
+      width: 100%;
+      border-radius: 16px;
+      aspect-ratio: 1.2 / 1;
+      object-fit: cover;
+      border: 1px solid rgba(255,255,255,.08);
+      background: rgba(255,255,255,.03);
+    }
+
+    .console {
+      margin-top: 14px;
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #b5d8c7;
+      max-height: 180px;
+      overflow: auto;
+      white-space: pre-wrap;
+      line-height: 1.6;
+    }
+
+    .footer {
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+      font-family: var(--mono);
+      opacity: .9;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .badge {
+      padding: 7px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.04);
+      border: 1px solid rgba(255,255,255,.06);
+    }
+
+    .muted { color: var(--muted); }
+    .accent { color: var(--accent); }
+    .accent2 { color: var(--accent2); }
+
+    @media (max-width: 1180px) {
+      .topbar, .controls { grid-template-columns: 1fr; }
+      .status-box { grid-template-columns: 1fr 1fr; }
+      .metric { grid-column: span 6; }
+      .span-8, .span-7, .span-6, .span-5, .span-4, .span-12 { grid-column: span 12; }
+      .apod-wrap { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 700px) {
+      .wrap { width: min(100% - 16px, 1440px); padding-top: 8px; }
+      .status-box, .grid-form, .weather-grid, .crypto-grid, .facts-grid { grid-template-columns: 1fr; }
+      .metric { grid-column: span 12; }
+      .button-row { flex-direction: column; }
+      .status-value { font-size: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="topbar">
+      <div class="title">
+        <div class="kicker">Neon Grid // Live Intel Dashboard</div>
+        <h1>Hacker look. Professional signal. One managed page.</h1>
+        <p class="subtitle">
+          This static dashboard pulls public data from live APIs and refreshes automatically. It is designed to be dropped into a host as a single <span class="accent">index.html</span> file.
+        </p>
+      </div>
+      <div class="status-box">
+        <div class="status-card">
+          <div class="status-label">Runtime</div>
+          <div class="status-value"><span class="dot" id="runtimeDot"></span><span id="runtimeState">Online</span></div>
+        </div>
+        <div class="status-card">
+          <div class="status-label">Clock</div>
+          <div class="status-value" id="clock">--:--:--</div>
+        </div>
+        <div class="status-card">
+          <div class="status-label">Last refresh</div>
+          <div class="status-value" id="lastRefresh">Never</div>
+        </div>
+        <div class="status-card">
+          <div class="status-label">Source health</div>
+          <div class="status-value"><span class="dot warn" id="sourceDot"></span><span id="sourceHealth">Loading</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="controls">
+      <div class="panel">
+        <h2>Command Center</h2>
+        <div class="grid-form">
+          <div class="wide">
+            <label for="countryInput">Country</label>
+            <input id="countryInput" type="text" value="India" placeholder="India, Japan, United States..." />
+          </div>
+          <div>
+            <label for="latInput">Latitude</label>
+            <input id="latInput" type="number" step="0.0001" value="19.0760" />
+          </div>
+          <div>
+            <label for="lonInput">Longitude</label>
+            <input id="lonInput" type="number" step="0.0001" value="72.8777" />
+          </div>
+          <div>
+            <label for="refreshInput">Auto refresh</label>
+            <select id="refreshInput">
+              <option value="30">30 seconds</option>
+              <option value="60">60 seconds</option>
+              <option value="120">2 minutes</option>
+              <option value="300" selected>5 minutes</option>
+            </select>
+          </div>
+          <div>
+            <label for="countryMode">Country lookup</label>
+            <select id="countryMode">
+              <option value="full">Full name</option>
+              <option value="partial">Partial match</option>
+            </select>
+          </div>
+        </div>
+        <div class="button-row" style="margin-top:12px;">
+          <button class="primary" id="refreshBtn">Refresh all</button>
+          <button class="ghost" id="geoBtn">Use my location</button>
+          <button class="ghost" id="sampleBtn">Load sample cities</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Source Map</h2>
+        <div class="badge-row">
+          <div class="badge">Open-Meteo</div>
+          <div class="badge">CoinGecko</div>
+          <div class="badge">REST Countries</div>
+          <div class="badge">NASA APOD</div>
+          <div class="badge">Quotable</div>
+          <div class="badge">Dog CEO</div>
+          <div class="badge">Bored API</div>
+          <div class="badge">JSONPlaceholder</div>
+        </div>
+        <p class="subtitle" style="margin-top:12px;">
+          All keyless sources are wired directly. The page degrades cleanly when one source is offline or rate-limited.
+        </p>
+      </div>
+    </section>
+
+    <section class="main" aria-live="polite">
+      <article class="metric">
+        <div class="label"><span>Bitcoin</span><span id="btcDeltaLabel">24h</span></div>
+        <div class="value" id="btcValue">--</div>
+        <div class="sub" id="btcSub">Waiting for CoinGecko feed.</div>
+      </article>
+      <article class="metric">
+        <div class="label"><span>Ethereum</span><span id="ethDeltaLabel">24h</span></div>
+        <div class="value" id="ethValue">--</div>
+        <div class="sub" id="ethSub">Waiting for CoinGecko feed.</div>
+      </article>
+      <article class="metric">
+        <div class="label"><span>Weather</span><span id="weatherLabel">Current</span></div>
+        <div class="value" id="tempValue">--</div>
+        <div class="sub" id="weatherSub">Waiting for Open-Meteo.</div>
+      </article>
+      <article class="metric">
+        <div class="label"><span>APOD</span><span id="apodLabel">NASA</span></div>
+        <div class="value" id="apodTitleShort">--</div>
+        <div class="sub" id="apodSub">Astronomy picture loading.</div>
+      </article>
+
+      <section class="card panel span-6" id="weatherCard">
+        <div class="card-head">
+          <div>
+            <div class="tag">Weather Node</div>
+            <div class="title2">Open-Meteo live forecast</div>
+          </div>
+          <div class="timestamp" id="weatherStamp">--</div>
+        </div>
+        <div class="weather-grid">
+          <div class="mini">
+            <div class="mini-label">Location</div>
+            <div class="mini-value" id="weatherLocation">Mumbai, IN</div>
+            <div class="mini-sub" id="weatherCoords">19.0760, 72.8777</div>
+          </div>
+          <div class="mini">
+            <div class="mini-label">Condition</div>
+            <div class="mini-value" id="weatherCondition">--</div>
+            <div class="mini-sub" id="weatherConditionSub">--</div>
+          </div>
+          <div class="mini">
+            <div class="mini-label">Temperature</div>
+            <div class="mini-value" id="weatherTemp2">--</div>
+            <div class="mini-sub" id="weatherHumidity">Humidity --</div>
+          </div>
+          <div class="mini">
+            <div class="mini-label">Wind & Rain</div>
+            <div class="mini-value" id="weatherWind">--</div>
+            <div class="mini-sub" id="weatherRain">Rain --</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card panel span-6" id="cryptoCard">
+        <div class="card-head">
+          <div>
+            <div class="tag">Crypto Pulse</div>
+            <div class="title2">CoinGecko spot feed</div>
+          </div>
+          <div class="timestamp" id="cryptoStamp">--</div>
+        </div>
+        <div class="crypto-grid">
+          <div class="mini">
+            <div class="mini-label">BTC</div>
+            <div class="mini-value" id="btcMini">--</div>
+            <div class="mini-sub" id="btcMiniSub">--</div>
+          </div>
+          <div class="mini">
+            <div class="mini-label">ETH</div>
+            <div class="mini-value" id="ethMini">--</div>
+            <div class="mini-sub" id="ethMiniSub">--</div>
+          </div>
+          <div class="mini">
+            <div class="mini-label">SOL</div>
+            <div class="mini-value" id="solMini">--</div>
+            <div class="mini-sub" id="solMiniSub">--</div>
+          </div>
+          <div class="mini">
+            <div class="mini-label">Market mode</div>
+            <div class="mini-value">Live</div>
+            <div class="mini-sub">Auto-refresh aligns to your selected interval.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card panel span-6" id="countryCard">
+        <div class="card-head">
+          <div>
+            <div class="tag">Country Dossier</div>
+            <div class="title2">REST Countries profile</div>
+          </div>
+          <div class="timestamp" id="countryStamp">--</div>
+        </div>
+        <div class="country-head">
+          <img class="flag" id="flagImg" alt="Country flag" />
+          <div>
+            <h3 class="country-name" id="countryName">--</h3>
+            <div class="country-sub" id="countryMeta">--</div>
+          </div>
+        </div>
+        <div class="list" id="countryFacts"></div>
+      </section>
+
+      <section class="card panel span-6" id="signalCard">
+        <div class="card-head">
+          <div>
+            <div class="tag">Signal Stream</div>
+            <div class="title2">Quote + activity + sample feed</div>
+          </div>
+          <div class="timestamp" id="signalStamp">--</div>
+        </div>
+        <div class="activity-pill" id="activityPill"><span class="dot"></span><span>Waiting for Bored API</span></div>
+        <p class="quote" id="quoteText">Loading quote...</p>
+        <div class="quote-author" id="quoteAuthor">—</div>
+        <div class="feed" id="feedList" style="margin-top:14px;"></div>
+      </section>
+
+      <section class="card panel span-8" id="apodCard">
+        <div class="card-head">
+          <div>
+            <div class="tag">Space Window</div>
+            <div class="title2">NASA Astronomy Picture of the Day</div>
+          </div>
+          <div class="timestamp" id="apodStamp">--</div>
+        </div>
+        <div class="apod-wrap">
+          <img class="apod-img" id="apodImage" alt="NASA APOD" />
+          <div>
+            <h3 class="apod-title" id="apodTitle">--</h3>
+            <p class="apod-explainer" id="apodExplanation">Loading NASA APOD...</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card panel span-4" id="dogCard">
+        <div class="card-head">
+          <div>
+            <div class="tag">Visual Feed</div>
+            <div class="title2">Dog CEO random image</div>
+          </div>
+          <div class="timestamp" id="dogStamp">--</div>
+        </div>
+        <img class="dog-img" id="dogImage" alt="Random dog" />
+        <p class="subtitle" id="dogCaption" style="margin-top:12px;">Loading dog image...</p>
+      </section>
+
+      <section class="card panel span-12" id="consoleCard">
+        <div class="card-head">
+          <div>
+            <div class="tag">Telemetry</div>
+            <div class="title2">Managed event log</div>
+          </div>
+          <div class="timestamp" id="consoleStamp">--</div>
+        </div>
+        <div class="console" id="console"></div>
+      </section>
+    </section>
+
+    <div class="footer">
+      Keyless live sources are used for the upload-ready build: Open-Meteo, CoinGecko, REST Countries, NASA APOD, Quotable, Dog CEO, Bored API, and JSONPlaceholder. Key-required services from your earlier list were intentionally excluded from the static file so it works without secrets.
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      refreshSeconds: 300,
+      weatherTimer: null,
+      cryptoTimer: null,
+      quoteTimer: null,
+      activityTimer: null,
+      feedTimer: null,
+      clockTimer: null,
+      apodTimer: null,
+      lastOk: 0,
+      errors: 0,
+      weatherData: null,
+      countryData: null,
+      cryptoData: null,
+      apodData: null,
+      dogData: null
+    };
+
+    const el = (id) => document.getElementById(id);
+    const fmtMoney = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
+    const fmtMoneyCompact = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 2 });
+    const fmtNum = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+    const fmtInt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+
+    function setClock() {
+      const now = new Date();
+      el('clock').textContent = now.toLocaleTimeString([], { hour12: false });
+      el('consoleStamp').textContent = now.toLocaleString();
+    }
+
+    function stampNow() {
+      const now = new Date();
+      const text = now.toLocaleString();
+      el('lastRefresh').textContent = now.toLocaleTimeString([], { hour12: false });
+      return text;
+    }
+
+    function log(msg) {
+      const consoleEl = el('console');
+      const line = `[${new Date().toLocaleTimeString([], { hour12: false })}] ${msg}`;
+      consoleEl.textContent = (consoleEl.textContent ? consoleEl.textContent + '\n' : '') + line;
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+    }
+
+    function setHealth(ok, message) {
+      el('sourceHealth').textContent = message;
+      const dot = el('sourceDot');
+      dot.classList.remove('warn', 'bad');
+      if (ok === true) {
+        dot.classList.remove('warn', 'bad');
+        el('runtimeState').textContent = 'Online';
+        el('runtimeDot').className = 'dot';
+      } else if (ok === 'warn') {
+        dot.classList.add('warn');
+        el('runtimeState').textContent = 'Degraded';
+        el('runtimeDot').className = 'dot warn';
+      } else {
+        dot.classList.add('bad');
+        el('runtimeState').textContent = 'Degraded';
+        el('runtimeDot').className = 'dot bad';
+      }
+    }
+
+    async function fetchJSON(url, options = {}) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), options.timeout || 12000);
+      try {
+        const res = await fetch(url, { ...options, signal: controller.signal });
+        if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+        return await res.json();
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    function weatherCodeText(code) {
+      const map = {
+        0: 'Clear sky',
+        1: 'Mainly clear', 2: 'Partly cloudy', 3: 'Overcast',
+        45: 'Fog', 48: 'Depositing rime fog',
+        51: 'Light drizzle', 53: 'Moderate drizzle', 55: 'Dense drizzle',
+        61: 'Slight rain', 63: 'Moderate rain', 65: 'Heavy rain',
+        66: 'Freezing rain', 67: 'Freezing rain',
+        71: 'Slight snow', 73: 'Moderate snow', 75: 'Heavy snow',
+        77: 'Snow grains',
+        80: 'Rain showers', 81: 'Moderate showers', 82: 'Violent showers',
+        95: 'Thunderstorm', 96: 'Thunderstorm with hail', 99: 'Thunderstorm with hail'
+      };
+      return map[code] || `Weather code ${code}`;
+    }
+
+    function shortCountryFacts(data) {
+      const facts = [
+        ['Capital', data.capital?.[0] || '—'],
+        ['Region', data.region || '—'],
+        ['Population', data.population ? fmtInt.format(data.population) : '—'],
+        ['Currency', data.currencies ? Object.values(data.currencies).map(c => `${c.name} (${c.symbol || '?'})`).join(', ') : '—'],
+        ['Languages', data.languages ? Object.values(data.languages).join(', ') : '—'],
+        ['Timezones', data.timezones?.slice(0, 2).join(', ') + (data.timezones?.length > 2 ? '…' : '') || '—']
+      ];
+      el('countryFacts').innerHTML = facts.map(([k, v]) => `<div class="list-item"><strong>${k}</strong><span>${v}</span></div>`).join('');
+    }
+
+    function updateCryptoUI(data) {
+      const btc = data.bitcoin;
+      const eth = data.ethereum;
+      const sol = data.solana;
+      el('btcValue').textContent = btc ? fmtMoneyCompact.format(btc.usd) : '--';
+      el('btcSub').textContent = btc ? `24h ${btc.usd_24h_change >= 0 ? '+' : ''}${fmtNum.format(btc.usd_24h_change)}% • updated ${new Date(btc.last_updated_at * 1000).toLocaleTimeString([], {hour12:false})}` : 'No data';
+      el('btcMini').textContent = btc ? fmtMoney.format(btc.usd) : '--';
+      el('btcMiniSub').textContent = btc ? `Δ ${btc.usd_24h_change >= 0 ? '+' : ''}${fmtNum.format(btc.usd_24h_change)}%` : '--';
+
+      el('ethValue').textContent = eth ? fmtMoneyCompact.format(eth.usd) : '--';
+      el('ethSub').textContent = eth ? `24h ${eth.usd_24h_change >= 0 ? '+' : ''}${fmtNum.format(eth.usd_24h_change)}% • updated ${new Date(eth.last_updated_at * 1000).toLocaleTimeString([], {hour12:false})}` : 'No data';
+      el('ethMini').textContent = eth ? fmtMoney.format(eth.usd) : '--';
+      el('ethMiniSub').textContent = eth ? `Δ ${eth.usd_24h_change >= 0 ? '+' : ''}${fmtNum.format(eth.usd_24h_change)}%` : '--';
+
+      el('solMini').textContent = sol ? fmtMoney.format(sol.usd) : '--';
+      el('solMiniSub').textContent = sol ? `Δ ${sol.usd_24h_change >= 0 ? '+' : ''}${fmtNum.format(sol.usd_24h_change)}%` : '--';
+      el('cryptoStamp').textContent = new Date().toLocaleTimeString([], { hour12: false });
+    }
+
+    async function loadCrypto() {
+      try {
+        const url = 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true';
+        const data = await fetchJSON(url, { timeout: 12000 });
+        state.cryptoData = data;
+        updateCryptoUI(data);
+        state.lastOk = Date.now();
+        log('Crypto feed synced from CoinGecko.');
+      } catch (err) {
+        state.errors += 1;
+        log(`Crypto feed error: ${err.message}`);
+      }
+    }
+
+    async function loadWeather() {
+      const lat = el('latInput').value.trim();
+      const lon = el('lonInput').value.trim();
+      const country = el('countryInput').value.trim();
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code&hourly=temperature_2m,precipitation_probability&timezone=auto`;
+        const data = await fetchJSON(url, { timeout: 12000 });
+        state.weatherData = data;
+        const current = data.current || {};
+        const currentUnits = data.current_units || {};
+        el('weatherLocation').textContent = `${country || 'Selected location'}`;
+        el('weatherCoords').textContent = `${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)}`;
+        el('weatherCondition').textContent = weatherCodeText(current.weather_code);
+        el('weatherConditionSub').textContent = `Updated at ${current.time || 'now'}`;
+        el('weatherTemp2').textContent = `${fmtNum.format(current.temperature_2m)}${currentUnits.temperature_2m || '°C'}`;
+        el('weatherHumidity').textContent = `Humidity ${fmtNum.format(current.relative_humidity_2m)}${currentUnits.relative_humidity_2m || '%'}`;
+        el('weatherWind').textContent = `${fmtNum.format(current.wind_speed_10m)}${currentUnits.wind_speed_10m || ' km/h'}`;
+        const hours = data.hourly?.time || [];
+        const temps = data.hourly?.temperature_2m || [];
+        const prec = data.hourly?.precipitation_probability || [];
+        const nextHour = hours[1] ? `${hours[1].slice(11,16)} • ${temps[1]}${data.hourly_units?.temperature_2m || '°C'} • rain ${prec[1] ?? '—'}${data.hourly_units?.precipitation_probability || '%'}` : 'Forecast unavailable';
+        el('weatherRain').textContent = nextHour;
+        el('tempValue').textContent = `${fmtNum.format(current.temperature_2m)}°`;
+        el('weatherSub').textContent = `${weatherCodeText(current.weather_code)} · ${fmtNum.format(current.wind_speed_10m)} km/h wind`;
+        el('weatherStamp').textContent = new Date().toLocaleTimeString([], { hour12: false });
+        setHealth(true, 'All core feeds healthy');
+        state.lastOk = Date.now();
+        log('Weather feed synced from Open-Meteo.');
+      } catch (err) {
+        state.errors += 1;
+        setHealth('warn', 'Weather feed degraded');
+        log(`Weather feed error: ${err.message}`);
+      }
+    }
+
+    async function loadCountry() {
+      const name = el('countryInput').value.trim() || 'India';
+      const mode = el('countryMode').value;
+      try {
+        const slug = encodeURIComponent(name);
+        const url = `https://restcountries.com/v3.1/${mode === 'full' ? 'name/' + slug + '?fullText=true' : 'name/' + slug}`;
+        const data = await fetchJSON(url, { timeout: 12000 });
+        const country = Array.isArray(data) ? data[0] : data;
+        if (!country) throw new Error('No country match');
+        state.countryData = country;
+        el('countryName').textContent = country.name?.common || name;
+        el('countryMeta').textContent = `${country.name?.official || ''} · ${country.continents?.[0] || '—'} · ${country.unMember ? 'UN member' : 'Not UN member'}`;
+        el('flagImg').src = country.flags?.png || country.flags?.svg || '';
+        el('flagImg').alt = `${country.name?.common || name} flag`;
+        shortCountryFacts(country);
+        el('countryStamp').textContent = new Date().toLocaleTimeString([], { hour12: false });
+        state.lastOk = Date.now();
+        log(`Country dossier loaded for ${country.name?.common || name}.`);
+      } catch (err) {
+        state.errors += 1;
+        el('countryFacts').innerHTML = `<div class="list-item"><strong>Error</strong><span>${err.message}</span></div>`;
+        el('countryName').textContent = name;
+        el('countryMeta').textContent = 'Country lookup failed';
+        el('flagImg').removeAttribute('src');
+        setHealth('warn', 'Country feed degraded');
+        log(`Country lookup error: ${err.message}`);
+      }
+    }
+
+    async function loadQuote() {
+      try {
+        const data = await fetchJSON('https://api.quotable.io/random', { timeout: 12000 });
+        el('quoteText').textContent = `“${data.content}”`;
+        el('quoteAuthor').textContent = `— ${data.author}`;
+        el('signalStamp').textContent = new Date().toLocaleTimeString([], { hour12: false });
+        state.lastOk = Date.now();
+        log('Quote stream updated from Quotable.');
+      } catch (err) {
+        state.errors += 1;
+        log(`Quote feed error: ${err.message}`);
+      }
+    }
+
+    async function loadActivity() {
+      try {
+        const data = await fetchJSON('https://www.boredapi.com/api/activity', { timeout: 12000 });
+        el('activityPill').innerHTML = `<span class="dot"></span><span>${data.activity}</span>`;
+        el('signalStamp').textContent = new Date().toLocaleTimeString([], { hour12: false });
+        state.lastOk = Date.now();
+        log('Activity feed updated from Bored API.');
+      } catch (err) {
+        state.errors += 1;
+        el('activityPill').innerHTML = `<span class="dot bad"></span><span>Activity feed offline</span>`;
+        log(`Activity feed error: ${err.message}`);
+      }
+    }
+
+    async function loadFeed() {
+      try {
+        const [posts, users, todos] = await Promise.all([
+          fetchJSON('https://jsonplaceholder.typicode.com/posts?_limit=3', { timeout: 12000 }),
+          fetchJSON('https://jsonplaceholder.typicode.com/users?_limit=3', { timeout: 12000 }),
+          fetchJSON('https://jsonplaceholder.typicode.com/todos?_limit=3', { timeout: 12000 })
+        ]);
+        const items = [];
+        posts.forEach((p, i) => items.push({
+          top: `POST ${p.id}`,
+          title: p.title,
+          body: p.body,
+          meta: users[i] ? `User ${users[i].name}` : 'JSONPlaceholder'
+        }));
+        todos.forEach((t, i) => items.push({
+          top: `TODO ${t.id}`,
+          title: t.title,
+          body: t.completed ? 'Marked complete in the sample feed.' : 'Open task in the sample feed.',
+          meta: users[i] ? users[i].username : 'Task'
+        }));
+        el('feedList').innerHTML = items.slice(0, 6).map(item => `
+          <div class="feed-item">
+            <div class="feed-top"><span>${item.top}</span><span>${item.meta}</span></div>
+            <div class="feed-title">${escapeHtml(item.title)}</div>
+            <div class="feed-body">${escapeHtml(item.body)}</div>
+          </div>
+        `).join('');
+        el('signalStamp').textContent = new Date().toLocaleTimeString([], { hour12: false });
+        state.lastOk = Date.now();
+        log('Sample feed loaded from JSONPlaceholder.');
+      } catch (err) {
+        state.errors += 1;
+        el('feedList').innerHTML = `<div class="feed-item"><div class="feed-title">Feed unavailable</div><div class="feed-body">${escapeHtml(err.message)}</div></div>`;
+        log(`Sample feed error: ${err.message}`);
+      }
+    }
+
+    async function loadAPOD() {
+      try {
+        const data = await fetchJSON('https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY', { timeout: 12000 });
+        state.apodData = data;
+        el('apodTitle').textContent = data.title || 'APOD';
+        el('apodTitleShort').textContent = (data.title || 'APOD').slice(0, 10).toUpperCase();
+        el('apodExplanation').textContent = data.explanation || 'No description available.';
+        el('apodSub').textContent = data.media_type === 'image' ? 'Image delivered successfully.' : `Media type: ${data.media_type}`;
+        el('apodImage').src = data.url || data.hdurl || '';
+        el('apodImage').alt = data.title || 'NASA APOD';
+        el('apodStamp').textContent = data.date || new Date().toISOString().slice(0,10);
+        state.lastOk = Date.now();
+        log('NASA APOD refreshed.');
+      } catch (err) {
+        state.errors += 1;
+        el('apodTitle').textContent = 'APOD unavailable';
+        el('apodTitleShort').textContent = 'NASA';
+        el('apodExplanation').textContent = err.message;
+        setHealth('warn', 'APOD feed degraded');
+        log(`APOD error: ${err.message}`);
+      }
+    }
+
+    async function loadDog() {
+      try {
+        const data = await fetchJSON('https://dog.ceo/api/breeds/image/random', { timeout: 12000 });
+        state.dogData = data;
+        el('dogImage').src = data.message;
+        el('dogCaption').textContent = 'Random open-source dog image delivered by Dog CEO.';
+        el('dogStamp').textContent = new Date().toLocaleTimeString([], { hour12: false });
+        state.lastOk = Date.now();
+        log('Dog image fetched.');
+      } catch (err) {
+        state.errors += 1;
+        el('dogCaption').textContent = err.message;
+        log(`Dog image error: ${err.message}`);
+      }
+    }
+
+    function escapeHtml(text) {
+      return String(text)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    function restartTimers() {
+      [state.weatherTimer, state.cryptoTimer, state.quoteTimer, state.activityTimer, state.feedTimer, state.clockTimer, state.apodTimer].forEach(t => clearInterval(t));
+      const secs = Number(el('refreshInput').value) || 300;
+      state.refreshSeconds = secs;
+
+      state.clockTimer = setInterval(setClock, 1000);
+      state.cryptoTimer = setInterval(loadCrypto, Math.max(15000, secs * 1000));
+      state.quoteTimer = setInterval(loadQuote, Math.max(30000, Math.min(secs * 1000, 180000)));
+      state.activityTimer = setInterval(loadActivity, Math.max(45000, Math.min(secs * 1000, 240000)));
+      state.feedTimer = setInterval(loadFeed, Math.max(60000, secs * 1000));
+      state.weatherTimer = setInterval(loadWeather, Math.max(120000, secs * 1000));
+      state.apodTimer = setInterval(loadAPOD, 6 * 60 * 60 * 1000);
+      log(`Auto-refresh set to ${secs} seconds.`);
+    }
+
+    async function refreshAll() {
+      stampNow();
+      setHealth('warn', 'Refreshing core feeds');
+      log('Manual refresh triggered.');
+      await Promise.allSettled([
+        loadCrypto(),
+        loadWeather(),
+        loadCountry(),
+        loadQuote(),
+        loadActivity(),
+        loadFeed(),
+        loadAPOD(),
+        loadDog()
+      ]);
+      const fresh = state.lastOk ? new Date(state.lastOk).toLocaleTimeString([], { hour12: false }) : 'Never';
+      el('lastRefresh').textContent = fresh;
+      const label = state.errors > 0 ? `Live with ${state.errors} error${state.errors === 1 ? '' : 's'}` : 'All core feeds healthy';
+      setHealth(state.errors === 0, label);
+    }
+
+    function useMyLocation() {
+      if (!navigator.geolocation) {
+        log('Geolocation not supported by this browser.');
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          el('latInput').value = pos.coords.latitude.toFixed(4);
+          el('lonInput').value = pos.coords.longitude.toFixed(4);
+          el('countryInput').value = 'My location';
+          log('Browser location applied.');
+          loadWeather();
+        },
+        (err) => log(`Geolocation denied or failed: ${err.message}`),
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
+      );
+    }
+
+    function loadSampleCities() {
+      const samples = [
+        { country: 'India', lat: 19.0760, lon: 72.8777 },
+        { country: 'Japan', lat: 35.6762, lon: 139.6503 },
+        { country: 'United States', lat: 40.7128, lon: -74.0060 }
+      ];
+      const sample = samples[Math.floor(Math.random() * samples.length)];
+      el('countryInput').value = sample.country;
+      el('latInput').value = sample.lat.toFixed(4);
+      el('lonInput').value = sample.lon.toFixed(4);
+      log(`Sample location loaded: ${sample.country}.`);
+      refreshAll();
+    }
+
+    async function bootstrap() {
+      setClock();
+      restartTimers();
+      await refreshAll();
+      document.getElementById('refreshBtn').addEventListener('click', refreshAll);
+      document.getElementById('geoBtn').addEventListener('click', useMyLocation);
+      document.getElementById('sampleBtn').addEventListener('click', loadSampleCities);
+      document.getElementById('refreshInput').addEventListener('change', () => {
+        restartTimers();
+        refreshAll();
+      });
+      document.getElementById('countryInput').addEventListener('change', loadCountry);
+      document.getElementById('countryMode').addEventListener('change', loadCountry);
+      document.getElementById('latInput').addEventListener('change', loadWeather);
+      document.getElementById('lonInput').addEventListener('change', loadWeather);
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>
